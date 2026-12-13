@@ -1,10 +1,32 @@
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { app, BrowserWindow, globalShortcut, ipcMain, shell } from "electron";
 import { join } from "node:path";
 import { fetchCatalog, fetchAssetToCache, getCachedModel } from "./assets";
 
 let mainWindow: BrowserWindow | null = null;
 
+function toggleLauncher(): void {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+
+  if (mainWindow.isVisible()) {
+    mainWindow.hide();
+    return;
+  }
+
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
 function createWindow(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+
   mainWindow = new BrowserWindow({
     width: 1480,
     height: 940,
@@ -29,6 +51,7 @@ function createWindow(): void {
 
   if (process.env.ELECTRON_RENDERER_URL) void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
+
   mainWindow.on("closed", () => { mainWindow = null; });
 }
 
@@ -48,7 +71,15 @@ app.whenReady().then(() => {
   });
 
   createWindow();
-  app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+
+  const registered = globalShortcut.register("Insert", toggleLauncher);
+  if (!registered) console.error("Failed to register global Insert shortcut");
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else toggleLauncher();
+  });
 });
 
+app.on("will-quit", () => globalShortcut.unregisterAll());
 app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
